@@ -491,7 +491,7 @@
             Hãy chia sẻ cùng chúng tôi để cùng trao đổi, tìm giải pháp tự động hóa &amp; tăng hiệu suất công việc
           </p>
           <ul class="space-y-1.5 text-sm text-slate-300">
-            <li>⏱️ <strong class="text-[#00f2fe]">Thời gian khảo sát:</strong> 27/11 ~ 05/12/2026</li>
+            <li>⏱️ <strong class="text-[#00f2fe]">Thời gian khảo sát:</strong> 02/12 ~ 08/12/2026</li>
             <li>👥 <strong class="text-[#00f2fe]">Đối tượng khảo sát:</strong> Nhân viên các Bộ phận/Phòng ban tại HQ (Pearl Plaza)</li>
           </ul>
         </div>
@@ -533,7 +533,7 @@
             🔥 <span id="hero-live-count" class="font-cyber">0</span> đồng nghiệp đã mở thẻ
           </span>
           <span id="hero-deadline" class="inline-flex items-center gap-1.5 rounded-full bg-[#070b1a]/90 border border-amber-400/50 px-3.5 py-1.5 text-amber-300">
-            ⏳ Khảo sát đóng 05/12
+            ⏳ Khảo sát đóng 08/12
           </span>
         </div>
       </div>
@@ -2586,14 +2586,14 @@
       } catch (err) { /* giu so cuc bo */ }
     }
 
-    // Đếm ngược tới hạn khảo sát (05/12/2026 23:59 giờ Việt Nam) — số thật, không giả lập
+    // Đếm ngược tới hạn khảo sát (08/12/2026 23:59 giờ Việt Nam) — số thật, không giả lập
     function updateDeadlineBadge() {
       const el = document.getElementById('hero-deadline');
       if (!el) return;
-      const days = Math.ceil((new Date('2026-12-05T23:59:59+07:00') - new Date()) / 86400000);
-      el.textContent = days > 1 ? `⏳ Còn ${days} ngày • đóng 05/12`
+      const days = Math.ceil((new Date('2026-12-08T23:59:59+07:00') - new Date()) / 86400000);
+      el.textContent = days > 1 ? `⏳ Còn ${days} ngày • đóng 08/12`
         : days === 1 ? '⏳ Hôm nay là ngày cuối • đóng 23:59'
-        : '⏳ Khảo sát đã đóng 05/12';
+        : '⏳ Khảo sát đã đóng 08/12';
     }
 
     function startSurveyNow() {
