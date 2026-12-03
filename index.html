@@ -884,6 +884,9 @@
               class="rounded-xl px-3 sm:px-3.5 py-2 text-xs font-bold transition-all bg-gradient-to-r from-[#10b981]/25 to-[#00f2fe]/25 text-emerald-300 border border-[#10b981]/50">
               🎯 Chỉ dữ liệu thực tế (<span id="real-count-badge" class="font-cyber">0</span>)
             </button>
+            <span id="pending-badge" class="hidden rounded-xl px-3 py-2 text-xs font-bold border border-amber-400/50 bg-amber-500/15 text-amber-300">
+              🕒 <span id="pending-count" class="font-cyber">0</span> bài đang chờ đồng bộ về Google Sheet
+            </span>
           </div>
         </div>
 
@@ -1162,6 +1165,16 @@
           class="flex items-center justify-center gap-2 rounded-2xl bg-[#00f2fe]/15 hover:bg-[#00f2fe]/25 border border-[#00f2fe]/55 px-4 py-3 text-sm font-bold text-[#00f2fe] transition">
           📊 Mở Google Sheet dữ liệu khảo sát (toàn bộ phản hồi)
         </a>
+
+        <!-- Hàng chờ tạm khi Google Drive đầy -->
+        <div class="rounded-2xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 space-y-2.5">
+          <p class="text-xs text-amber-200 leading-relaxed">Khi Google Drive đầy, bài gửi được giữ tạm trong Apps Script và vẫn tính trên Live Stage. Sau khi giải phóng dung lượng, hàng chờ tự vào Sheet ở bài gửi kế tiếp, hoặc bấm nút dưới đây.</p>
+          <button type="button" id="flush-queue-btn" onclick="flushPendingQueue()"
+            class="w-full rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/55 px-4 py-2.5 text-sm font-bold text-amber-200 transition">
+            🔄 Đồng bộ hàng chờ về Google Sheet
+          </button>
+          <p id="flush-queue-result" class="text-xs text-slate-300"></p>
+        </div>
 
         <!-- Export CSV & Reset Local -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2556,6 +2569,9 @@
       const changed = JSON.stringify(data) !== JSON.stringify(sharedStats);
       sharedStats = data;
       sharedResponseCount = data.total;
+      const pend = Number(data.pending) || 0;
+      document.getElementById('pending-count').textContent = pend.toLocaleString('vi-VN');
+      document.getElementById('pending-badge').classList.toggle('hidden', pend === 0);
       updateLiveCountBadges();
       if (changed && currentView === 'stage') renderLiveStageDashboard();
       return true;
@@ -2602,6 +2618,34 @@
       window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 110, behavior: 'smooth' });
     }
 
+    // Đẩy các bài đang lưu tạm (khi Google Drive đầy) vào Google Sheet
+    async function flushPendingQueue() {
+      const btn = document.getElementById('flush-queue-btn');
+      const out = document.getElementById('flush-queue-result');
+      const pass = getStagePass();
+      if (!pass) { openSecurityModal(); return; }
+      playFx('click');
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang đồng bộ...';
+      try {
+        const base = webhookBase();
+        const res = await fetch(base + (base.includes('?') ? '&' : '?') + 'action=flush&pass=' + encodeURIComponent(pass));
+        const d = await res.json();
+        if (d.status === 'ok') {
+          out.textContent = `✅ Đã đưa ${d.flushed} bài vào Google Sheet. Còn chờ: ${d.pending}.`;
+        } else if (d.status === 'denied') {
+          out.textContent = '⛔ Mã khóa không đúng, vui lòng mở khóa Live Stage lại.';
+        } else {
+          out.textContent = `⚠️ Google Sheet vẫn chưa ghi được (có thể Drive còn đầy). Đã đưa ${d.flushed || 0} bài, còn chờ ${d.pending}.`;
+        }
+      } catch (e) {
+        out.textContent = '⚠️ Không kết nối được Apps Script. Kiểm tra mạng rồi thử lại.';
+      }
+      btn.disabled = false;
+      btn.textContent = '🔄 Đồng bộ hàng chờ về Google Sheet';
+      refreshSharedCount();
+    }
+
     function updateLiveCountBadges() {
       updateDeadlineBadge();
       const realList = getSavedResponses();
@@ -2623,19 +2667,30 @@
       badge.className = 'font-cyber text-[9px] rounded-full px-2.5 py-0.5 border border-[#00f2fe]/50 bg-[#00f2fe]/15 text-[#00f2fe]';
       badge.textContent = '⏳ SYNCING...';
 
+      const setBadge = (cls, text) => { badge.className = 'font-cyber text-[9px] rounded-full px-2.5 py-0.5 border ' + cls; badge.textContent = text; };
       try {
-        await fetch(url, {
+        // Gửi một lần duy nhất; đọc kết quả Apps Script trả về để báo đúng trạng thái
+        const res = await fetch(url, {
           method: 'POST',
-          mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(record)
         });
-        badge.className = 'font-cyber text-[9px] rounded-full px-2.5 py-0.5 border border-[#10b981]/55 bg-[#10b981]/15 text-emerald-300';
-        badge.textContent = '☁️ CLOUD SYNCED';
+        let data = null;
+        try { data = await res.json(); } catch (e) {}
+        if (data && data.status === 'ok') {
+          setBadge('border-[#10b981]/55 bg-[#10b981]/15 text-emerald-300', '☁️ CLOUD SYNCED');
+        } else if (data && data.status === 'queued') {
+          // Google Sheet tạm thời không ghi được: bài đã nằm trong hàng chờ, vẫn tính trên Live Stage
+          setBadge('border-amber-400/55 bg-amber-500/15 text-amber-300', '🕒 ĐÃ LƯU TẠM • CHỜ ĐỒNG BỘ');
+        } else if (data && data.status === 'error') {
+          setBadge('border-rose-400/55 bg-rose-500/15 text-rose-300', '⚠️ CHƯA LƯU ĐƯỢC');
+        } else {
+          setBadge('border-[#00f2fe]/50 bg-[#00f2fe]/15 text-[#00f2fe]', '📤 ĐÃ GỬI');
+        }
         setTimeout(refreshSharedCount, 2500);
       } catch (err) {
-        badge.className = 'font-cyber text-[9px] rounded-full px-2.5 py-0.5 border border-amber-400/55 bg-amber-500/15 text-amber-300';
-        badge.textContent = '💾 SAVED LOCAL';
+        setBadge('border-[#00f2fe]/50 bg-[#00f2fe]/15 text-[#00f2fe]', '📤 ĐÃ GỬI');
+        setTimeout(refreshSharedCount, 2500);
       }
     }
 
